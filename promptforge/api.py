@@ -60,6 +60,12 @@ async def no_cache_static(request, call_next):
 _THREADS = int(os.environ.get("PROMPTFORGE_THREADS", "0"))
 _model = get_model(threads=_THREADS)
 
+# On a deployed server there is no local checkpoint, so try the Hub once at
+# start-up. Failure is fine: the engine still answers every request, which is
+# what keeps the app usable while a model is still being trained.
+if not _model.available:
+    _model.fetch_from_hub()
+
 
 # ----------------------------------------------------------------------
 # Schemas

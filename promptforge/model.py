@@ -40,6 +40,31 @@ class PromptModel:
     def available(self) -> bool:
         return os.path.isfile(os.path.join(self.model_dir, "config.json"))
 
+    def fetch_from_hub(self) -> bool:
+        """
+        Pull the current production model from the Hugging Face Hub.
+
+        The deployed app has no access to the machine doing the training, so
+        weights travel through the Hub: promote_model.py uploads a checkpoint
+        once it passes the quality gate, and the server downloads it here.
+        Returns False (never raises) so a registry problem degrades the app to
+        the built-in engine instead of taking it down.
+        """
+        repo = os.environ.get("PROMPTFORGE_MODEL_REPO", "").strip()
+        if not repo:
+            return False
+        try:
+            from huggingface_hub import snapshot_download
+
+            path = snapshot_download(repo_id=repo, local_dir=self.model_dir)
+            self._load_error = None
+            print("[promptforge] model pulled from %s -> %s" % (repo, path))
+            return True
+        except Exception as exc:
+            self._load_error = "hub fetch failed: %s" % exc
+            print("[promptforge] %s (falling back to engine)" % self._load_error)
+            return False
+
     def load(self) -> bool:
         """Load the model once. Returns True if a trained model is usable."""
         if self._model is not None:
