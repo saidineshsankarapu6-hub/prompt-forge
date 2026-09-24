@@ -242,6 +242,26 @@ def main() -> None:
     if args.resume and resume is None:
         print("no checkpoint found - starting from scratch")
 
+    # Trainer restores save_steps from the checkpoint's trainer_state.json and
+    # silently ignores the command-line value, so a resumed run keeps whatever
+    # cadence the *original* run used. That matters here: this project is
+    # resumed in short sessions, and an unexpectedly wide save gap means more
+    # redone work after every shutdown. Rewrite the stored value to match.
+    if resume:
+        state_path = os.path.join(resume, "trainer_state.json")
+        try:
+            with open(state_path, encoding="utf-8") as fh:
+                state = json.load(fh)
+            if state.get("save_steps") != args.save_steps:
+                print("checkpoint stored save_steps=%s -> rewriting to %d"
+                      % (state.get("save_steps"), args.save_steps))
+                state["save_steps"] = args.save_steps
+                with open(state_path, "w", encoding="utf-8") as fh:
+                    json.dump(state, fh, indent=2)
+        except (OSError, ValueError) as exc:
+            print("could not adjust save_steps in checkpoint (%s) - "
+                  "continuing with the stored cadence" % exc)
+
     started = time.time()
     result = trainer.train(resume_from_checkpoint=resume)
     mins = (time.time() - started) / 60
