@@ -1,0 +1,17 @@
+# Render blueprint - free tier, no card required.
+#
+# The instance caps at 512 MB, which is why serving uses ONNX int8 rather
+# than torch. Free services sleep after ~15 minutes idle and take ~50s to
+# wake; the engine answers immediately once awake, so the wait is the
+# platform's, not the model's.
+services:
+  - type: web
+    name: promptforge
+    env: docker
+    plan: free
+    dockerfilePath: ./deploy/Dockerfile
+    dockerContext: .
+    healthCheckPath: /api/health
+    envVars:
+      - key: PROMPTFORGE_THREADS
+        value: "1"

@@ -9,3 +9,8 @@ checkpoints/
 runs/
 model/
 .DS_Store
+
+model_onnx/
+model_onnx_test*/
+model.old/
+model.new/

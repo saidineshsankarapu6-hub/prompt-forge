@@ -22,6 +22,7 @@ from .spec import PromptSpec  # noqa: E402
 
 HERE = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 DEFAULT_MODEL_DIR = os.path.join(HERE, "model")
+DEFAULT_ONNX_DIR = os.path.join(HERE, "model_onnx")
 
 
 class PromptModel:
@@ -35,9 +36,25 @@ class PromptModel:
         self._lock = threading.Lock()
         self._load_error: "str | None" = None
 
+        # Preferred backend when an ONNX export exists: same weights, but no
+        # torch, ~4x smaller and faster on CPU - which is what lets the app run
+        # on a free host. Torch stays as the local/dev fallback.
+        self._onnx = None
+        onnx_dir = os.environ.get("PROMPTFORGE_ONNX_DIR", DEFAULT_ONNX_DIR)
+        try:
+            from .onnx_runner import OnnxPromptModel
+
+            candidate = OnnxPromptModel(onnx_dir, threads=threads)
+            if candidate.available:
+                self._onnx = candidate
+        except ImportError:
+            self._onnx = None
+
     # -- loading ------------------------------------------------------
     @property
     def available(self) -> bool:
+        if self._onnx is not None and self._onnx.available:
+            return True
         return os.path.isfile(os.path.join(self.model_dir, "config.json"))
 
     def fetch_from_hub(self) -> bool:
@@ -101,6 +118,18 @@ class PromptModel:
         temperature: float = 0.0,
     ) -> "tuple[str, str]":
         """Return (prompt_text, source) where source is 'model' or 'engine'."""
+        # ONNX path first when present - no torch, far less memory.
+        if self._onnx is not None and self._onnx.available:
+            try:
+                text = decode_layout(
+                    self._onnx.generate(spec.to_control_string(),
+                                        max_new_tokens=max_new_tokens))
+                if not _is_degenerate(text, spec):
+                    return text, "model"
+                return build_prompt(spec), "engine"
+            except Exception:
+                pass          # fall through to torch, then to the engine
+
         if not self.load():
             return build_prompt(spec), "engine"
 
@@ -135,6 +164,8 @@ class PromptModel:
 
     def info(self) -> dict:
         return {
+            "backend": "onnx" if (self._onnx and self._onnx.available) else "torch",
+            "onnx": self._onnx.info() if self._onnx else None,
             "model_dir": self.model_dir,
             "available": self.available,
             "loaded": self._model is not None,
