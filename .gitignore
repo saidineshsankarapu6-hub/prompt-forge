@@ -1,0 +1,11 @@
+__pycache__/
+*.pyc
+.venv/
+venv/
+data/train.jsonl
+data/val.jsonl
+data/test.jsonl
+checkpoints/
+runs/
+model/
+.DS_Store

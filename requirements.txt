@@ -1,0 +1,16 @@
+# PromptForge - CPU-only build.
+# Lower bounds rather than hard pins, so an existing working environment
+# is not downgraded on install.
+
+torch>=2.5
+transformers>=4.44
+datasets>=3.0
+sentencepiece>=0.2
+accelerate>=1.0
+
+fastapi>=0.115
+uvicorn[standard]>=0.30
+pydantic>=2.9
+
+numpy>=1.26
+tqdm>=4.66
